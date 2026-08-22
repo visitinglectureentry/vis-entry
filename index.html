@@ -155,17 +155,17 @@
         <div class="seg" id="seg_batch"><button data-v="A">A</button><button data-v="B">B</button><button data-v="C">C</button></div></div>
       <div class="field"><label>Date of Conduction <span class="req">*</span></label><input type="text" id="f_date_show" disabled style="background:#efece2;color:#3b3b3b"><input type="hidden" id="f_date"><span class="hint">Automatically set to today's date.</span></div>
       <div class="field"><label>Lecture Type <span class="req">*</span></label>
-        <select id="f_type"><option value="Regular">Regular lecture</option><option value="Extra">Extra lecture (with permission of Head)</option><option value="Exchanged">Exchanged lecture</option></select></div>
+        <select id="f_type"><option value="Regular">Regular lecture</option><option value="Extra">Extra lecture (with permission of Head & Principal)</option><option value="Exchanged">Exchanged lecture</option></select></div>
       <div class="field"><label>Time From <span class="req">*</span></label>
         <div class="row-inline"><select id="f_from_h" style="width:auto"></select><select id="f_from_m" style="width:auto"></select><select id="f_from_ap" style="width:auto"><option>AM</option><option>PM</option></select></div></div>
       <div class="field"><label>Time To <span class="req">*</span></label>
         <div class="row-inline"><select id="f_to_h" style="width:auto"></select><select id="f_to_m" style="width:auto"></select><select id="f_to_ap" style="width:auto"><option>AM</option><option>PM</option></select></div></div>
     </div>
     <div class="conditional" id="block_extra" style="display:none">
-      <strong style="color:var(--maroon)">Extra Lecture — Permission of Head</strong>
+      <strong style="color:var(--maroon)">Extra Lecture — Permission of Head & Principal</strong>
       <div class="grid" style="margin-top:10px">
         <div class="field"><label>Reason for extra lecture <span class="req">*</span></label><input type="text" id="f_extra_reason"></div>
-        <div class="field"><label>Permission granted by (Head) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
+        <div class="field"><label>Permission granted by (Principal) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
         <div class="field full"><label>Attach Permission Letter <span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
       </div>
     </div>
@@ -250,8 +250,9 @@
     <div id="lecturer_list" style="margin-top:12px"></div></div>
 
   <div class="card"><h2>Subjects (per Department, Class &amp; Type)</h2>
-    <p class="sub">Choose Department, Theory/Practical, and Class, then add subjects one by one. These appear in the entry form for that exact combination.</p>
+    <p class="sub">Choose Semester/Year, Department, Theory/Practical, and Class, then add subjects one by one. This is just the catalog of subjects that exist — it does not by itself put anything in front of a lecturer. Use "Assign Subjects to Lecturer" below to actually give a lecturer access to specific subjects.</p>
     <div class="grid no-print">
+      <div class="field"><label>Semester / Year</label><select id="s_semester"></select></div>
       <div class="field"><label>Department</label>
         <select id="s_dept"><option>Civil</option><option>Computer</option><option>Electronics</option></select></div>
       <div class="field"><label>Type</label>
@@ -259,8 +260,19 @@
       <div class="field"><label>Class</label><select id="s_class"></select></div>
       <div class="field"><label>Subject code</label><input type="text" id="s_subject" placeholder="e.g. WRE-TH"></div>
     </div>
+    <div class="hint no-print" style="margin-top:6px">Tip: switch this dropdown to a future semester to prep its subject catalog in advance.</div>
     <div class="actions no-print"><button class="primary small" id="btn_add_subject">Add Subject</button></div>
     <div id="subject_list" style="margin-top:12px"></div></div>
+
+  <div class="card"><h2>Assign Subjects to Lecturer</h2>
+    <p class="sub">Pick a semester and a lecturer, then check which of that department's catalog subjects they're actually assigned to teach. A lecturer's entry form only ever offers the subjects checked here for them, for whichever semester is currently active — never the full catalog.</p>
+    <div class="grid no-print">
+      <div class="field"><label>Semester / Year</label><select id="as_semester"></select></div>
+      <div class="field"><label>Lecturer</label><select id="as_lecturer"></select></div>
+      <div class="field"><label>Type</label><select id="as_mode"><option>Theory</option><option>Practical</option></select></div>
+      <div class="field"><label>Class</label><select id="as_class"></select></div>
+    </div>
+    <div id="assign_list" style="margin-top:12px"></div></div>
 
   <div class="card"><h2>Academic Semester / Year</h2>
     <p class="sub">Choose which session is shown on the login page. Visible to everyone before they sign in.</p>
@@ -349,8 +361,16 @@ $('role_lec').onclick=function(){loginRole='lec';$('role_lec').classList.add('on
 $('role_adm').onclick=function(){loginRole='adm';$('role_adm').classList.add('on');$('role_lec').classList.remove('on');$('lec_login').style.display='none';$('adm_login').style.display='block';$('login_err').textContent='';};
 
 $('dept_pick').querySelectorAll('button').forEach(function(b){b.onclick=function(){selectedDept=b.dataset.d;$('dept_pick').querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});refreshLoginNames();};});
-function loadBoot(cb){google.script.run.withSuccessHandler(function(d){boot=d;refreshLoginNames();showSemester();if(cb)cb();}).bootData();}
-function showSemester(){var s=(boot&&boot.semester)||'';var el=$('login_semester');if(el)el.textContent=s?('Session: '+s):'';var sel=$('m_semester');if(sel&&boot&&boot.semesterOptions){sel.innerHTML=boot.semesterOptions.map(function(v){return'<option'+(v===boot.semester?' selected':'')+'>'+esc(v)+'</option>';}).join('');}}
+function loadBoot(cb){google.script.run.withSuccessHandler(function(d){boot=d;refreshLoginNames();showSemester();if(cb)cb();}).bootData(session.token);}
+function showSemester(){
+  var s=(boot&&boot.semester)||'';var el=$('login_semester');if(el)el.textContent=s?('Session: '+s):'';
+  ['m_semester','s_semester','as_semester'].forEach(function(id){
+    var sel=$(id);if(!sel||!boot||!boot.semesterOptions)return;
+    var prev=sel.value;
+    sel.innerHTML=boot.semesterOptions.map(function(v){return'<option>'+esc(v)+'</option>';}).join('');
+    sel.value=(prev&&boot.semesterOptions.indexOf(prev)!==-1)?prev:boot.semester;
+  });
+}
 function refreshLoginNames(){var arr=(boot.lecturersByDept&&boot.lecturersByDept[selectedDept])||[];$('login_name').innerHTML=arr.length?arr.map(function(n){return'<option>'+esc(n)+'</option>';}).join(''):'<option value="">(no lecturers in '+selectedDept+' — admin must add)</option>';}
 
 $('login_btn').onclick=function(){
@@ -388,9 +408,14 @@ function startSession(role,name,dept,token){
   if($('flf_dept'))$('flf_dept').style.display=showFilt;
   if($('flf_lecturer'))$('flf_lecturer').style.display=showFilt;
   $('who_label').innerHTML=role==='admin'?'Logged in as <b>Admin</b>':'Lecturer: <b>'+esc(name)+'</b> ('+esc(dept)+')';
-  populateDropdowns();
-  syncLecturerField_();
-  document.querySelector('nav.tabs button[data-tab="entry"]').click();
+  // Re-fetch boot data now that we have a real session token, so a
+  // lecturer's mySubjects (server-derived from that token) are actually
+  // populated before the entry form tries to use them.
+  loadBoot(function(){
+    populateDropdowns();
+    syncLecturerField_();
+    document.querySelector('nav.tabs button[data-tab="entry"]').click();
+  });
 }
 $('btn_logout').onclick=function(){session={role:null,name:null,dept:null,token:null};$('login').style.display='flex';};
 
@@ -418,18 +443,31 @@ function activeDept(){
   if(session.role==='lecturer') return session.dept||'Civil';
   return ($('f_dept') && $('f_dept').value) || 'Civil';
 }
-// Subjects = admin-entered list for dept|mode|class (from boot.subjects).
+// Subjects offered in the entry form. A lecturer only ever sees the
+// subjects an admin explicitly assigned to them (boot.mySubjects, which
+// the server built from a verified session token) -- not the full
+// department/class catalog. Admin still sees the full catalog so they can
+// log an entry for any subject on a lecturer's behalf.
 function subjList(){
   var cls=$('f_class')?$('f_class').value:'';
-  var key=activeDept()+'|'+mode+'|'+cls;
+  if(session.role==='lecturer'){
+    var mkey=activeDept()+'|'+mode+'|'+cls;
+    return (boot.mySubjects && boot.mySubjects[mkey]) || [];
+  }
+  var key=activeDept()+'|'+mode+'|'+cls+'|'+(boot.semester||'');
   return (boot.subjects && boot.subjects[key]) || [];
 }
 function refreshSubjects(){
   var cls=$('f_class').value;
-  fillSel($('f_subject'),subjList(), cls? '— select subject —' : '— select class first —');
-  $('subj_hint').textContent = cls
-    ? (mode==='Practical'?'Practical':'Theory')+' subjects — '+activeDept()+' / '+cls
-    : 'Select class first';
+  var list=subjList();
+  fillSel($('f_subject'),list, cls? '— select subject —' : '— select class first —');
+  if(cls && session.role==='lecturer' && !list.length){
+    $('subj_hint').textContent = 'No subjects assigned to you yet for this class/type — contact admin.';
+  } else {
+    $('subj_hint').textContent = cls
+      ? (mode==='Practical'?'Practical':'Theory')+' subjects — '+activeDept()+' / '+cls
+      : 'Select class first';
+  }
 }
 function refreshClasses(){
   var cl=DEPT_CLASSES[activeDept()]||[];
@@ -693,30 +731,91 @@ function refreshSubjClassDropdown(){
   renderSubjectList();
 }
 function renderSubjectList(){
-  var dept=$('s_dept').value, m=$('s_mode').value, cls=$('s_class').value;
+  var dept=$('s_dept').value, m=$('s_mode').value, cls=$('s_class').value, sem=$('s_semester').value;
   if(!cls){$('subject_list').innerHTML='<p class="empty">Select a class to view its subjects.</p>';return;}
-  var key=dept+'|'+m+'|'+cls;
+  var key=dept+'|'+m+'|'+cls+'|'+sem;
   var arr=(boot.subjects&&boot.subjects[key])||[];
-  $('subject_list').innerHTML='<p class="hint" style="margin:0 0 6px">'+esc(dept)+' / '+esc(m)+' / '+esc(cls)+'</p>'+
-    (arr.length?arr.map(function(v){return'<span class="chip">'+esc(v)+'<button onclick="delSubject(\''+esc(dept)+'\',\''+esc(m)+'\',\''+esc(cls)+'\',\''+esc(v).replace(/'/g,"\\'")+'\')">×</button></span>';}).join(''):'<p class="empty">No subjects yet for this combination.</p>');
+  $('subject_list').innerHTML='<p class="hint" style="margin:0 0 6px">'+esc(sem)+' &middot; '+esc(dept)+' / '+esc(m)+' / '+esc(cls)+'</p>'+
+    (arr.length?arr.map(function(v){return'<span class="chip">'+esc(v)+'<button onclick="delSubject(\''+esc(dept)+'\',\''+esc(m)+'\',\''+esc(cls)+'\',\''+esc(v).replace(/'/g,"\\'")+'\',\''+esc(sem)+'\')">×</button></span>';}).join(''):'<p class="empty">No subjects yet for this semester/combination.</p>');
 }
+
+/* ---------- ASSIGN SUBJECTS TO LECTURER (admin) ---------- */
+var lecturerDeptMap={};      // lecturer name -> department
+var allAssignments=[];       // cached rows from Assignments sheet (admin-only)
+function buildLecturerDeptMap_(){
+  lecturerDeptMap={};
+  Object.keys(boot.lecturersByDept||{}).forEach(function(d){
+    (boot.lecturersByDept[d]||[]).forEach(function(n){ lecturerDeptMap[n]=d; });
+  });
+}
+function populateAssignLecturers_(){
+  var all=[];Object.keys(boot.lecturersByDept||{}).forEach(function(d){all=all.concat(boot.lecturersByDept[d]||[]);});
+  var prev=$('as_lecturer').value;
+  $('as_lecturer').innerHTML='<option value="">— select lecturer —</option>'+all.map(function(n){return'<option>'+esc(n)+'</option>';}).join('');
+  $('as_lecturer').value=(prev&&all.indexOf(prev)!==-1)?prev:'';
+}
+function refreshAssignClassDropdown(){
+  var dept=lecturerDeptMap[$('as_lecturer').value]||'';
+  fillSel($('as_class'),DEPT_CLASSES[dept]||[],'— select class —');
+  renderAssignList();
+}
+function renderAssignList(){
+  var sem=$('as_semester').value, name=$('as_lecturer').value, m=$('as_mode').value, cls=$('as_class').value;
+  if(!name){$('assign_list').innerHTML='<p class="empty">Select a lecturer.</p>';return;}
+  if(!cls){$('assign_list').innerHTML='<p class="empty">Select a class.</p>';return;}
+  var dept=lecturerDeptMap[name]||'';
+  var catalog=(boot.subjects&&boot.subjects[dept+'|'+m+'|'+cls+'|'+sem])||[];
+  if(!catalog.length){
+    $('assign_list').innerHTML='<p class="empty">No subjects exist yet in the catalog for '+esc(dept)+' / '+esc(m)+' / '+esc(cls)+' / '+esc(sem)+'. Add them in the Subjects card above first.</p>';
+    return;
+  }
+  var assignedSet={};
+  allAssignments.forEach(function(r){
+    if(r.lecturer===name && r.dept===dept && r.mode===m && r['class']===cls && (r.semester||'').trim()===sem) assignedSet[r.subject]=true;
+  });
+  $('assign_list').innerHTML='<p class="hint" style="margin:0 0 8px">'+esc(sem)+' &middot; '+esc(dept)+' / '+esc(m)+' / '+esc(cls)+' &middot; '+esc(name)+'</p>'+
+    catalog.map(function(v){
+      var checked=assignedSet[v]?' checked':'';
+      return '<label style="display:flex;align-items:center;gap:8px;padding:4px 0"><input type="checkbox" data-subj="'+esc(v)+'"'+checked+' onchange="toggleAssign(this)"> '+esc(v)+'</label>';
+    }).join('');
+}
+window.toggleAssign=function(cb){
+  var sem=$('as_semester').value, name=$('as_lecturer').value, m=$('as_mode').value, cls=$('as_class').value;
+  var dept=lecturerDeptMap[name]||'', subj=cb.getAttribute('data-subj');
+  var fn=cb.checked?'assignSubject':'unassignSubject';
+  cb.disabled=true;
+  google.script.run.withSuccessHandler(function(res){allAssignments=res;cb.disabled=false;})
+    .withFailureHandler(function(err){cb.checked=!cb.checked;cb.disabled=false;onAdminErr_(err);})
+    [fn](name,dept,m,cls,subj,sem,session.token);
+};
+
 function renderMasters(){
   refreshSubjClassDropdown();
+  buildLecturerDeptMap_();
+  populateAssignLecturers_();
+  refreshAssignClassDropdown();
+  google.script.run.withSuccessHandler(function(res){allAssignments=res;renderAssignList();}).withFailureHandler(onAdminErr_).listAssignments(session.token);
   google.script.run.withSuccessHandler(function(list){
     $('lecturer_list').innerHTML=list.length?'<table><thead><tr><th>Lecturer</th><th>Department</th><th>Password</th><th class="no-print"></th></tr></thead><tbody>'+list.map(function(r){return'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.dept||'-')+'</td><td>'+esc(r.password)+'</td><td class="no-print"><button class="link-btn" onclick="delLecturer(\''+esc(r.name).replace(/'/g,"\\'")+'\')">Remove</button></td></tr>';}).join('')+'</tbody></table>':'<p class="empty">No lecturers added yet.</p>';
   }).listLecturers();
 }
+$('s_semester').onchange=renderSubjectList;
 $('s_dept').onchange=refreshSubjClassDropdown;
 $('s_mode').onchange=renderSubjectList;
 $('s_class').onchange=renderSubjectList;
+$('as_semester').onchange=renderAssignList;
+$('as_lecturer').onchange=refreshAssignClassDropdown;
+$('as_mode').onchange=renderAssignList;
+$('as_class').onchange=renderAssignList;
 function onAdminErr_(err){toast(String((err&&err.message)||err||'Action failed.'),true);}
 $('btn_add_subject').onclick=function(){
-  var dept=$('s_dept').value, m=$('s_mode').value, cls=$('s_class').value, v=$('s_subject').value.trim();
+  var sem=$('s_semester').value, dept=$('s_dept').value, m=$('s_mode').value, cls=$('s_class').value, v=$('s_subject').value.trim();
+  if(!sem){toast('Choose a semester',true);return;}
   if(!cls){toast('Select a class first',true);return;}
   if(!v){toast('Enter a subject code',true);return;}
-  google.script.run.withSuccessHandler(function(d){boot=d;$('s_subject').value='';renderSubjectList();refreshSubjects();toast('Subject added');}).withFailureHandler(onAdminErr_).addSubject(dept,m,cls,v,session.token);
+  google.script.run.withSuccessHandler(function(d){boot=d;$('s_subject').value='';renderSubjectList();refreshSubjects();renderAssignList();toast('Subject added');}).withFailureHandler(onAdminErr_).addSubject(dept,m,cls,v,sem,session.token);
 };
-window.delSubject=function(dept,m,cls,v){google.script.run.withSuccessHandler(function(d){boot=d;renderSubjectList();refreshSubjects();}).withFailureHandler(onAdminErr_).removeSubject(dept,m,cls,v,session.token);};
+window.delSubject=function(dept,m,cls,v,sem){google.script.run.withSuccessHandler(function(d){boot=d;renderSubjectList();refreshSubjects();renderAssignList();}).withFailureHandler(onAdminErr_).removeSubject(dept,m,cls,v,sem,session.token);};
 $('btn_add_lecturer').onclick=function(){
   var dept=$('m_lec_dept').value, n=$('m_lec_name').value.trim(), p=$('m_lec_pw').value.trim();
   if(!n||!p){toast('Enter name and password',true);return;}
