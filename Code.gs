@@ -39,13 +39,16 @@ function doPost(e) {
 function callFn_(name, a) {
   switch (name) {
     case 'login':          return login(a[0]);
-    case 'bootData':       return bootData();
+    case 'bootData':       return bootData(a[0]);
     case 'addEntry':       return addEntry(a[0]);                          // a[0].token carries the session
     case 'getEntries':     return getEntries();
     case 'getLetter':      return getLetter(a[0]);
     case 'deleteEntry':    return deleteEntry(a[0], a[1]);
-    case 'addSubject':     return addSubject(a[0], a[1], a[2], a[3], a[4]);
-    case 'removeSubject':  return removeSubject(a[0], a[1], a[2], a[3], a[4]);
+    case 'addSubject':     return addSubject(a[0], a[1], a[2], a[3], a[4], a[5]);
+    case 'removeSubject':  return removeSubject(a[0], a[1], a[2], a[3], a[4], a[5]);
+    case 'listAssignments':  return listAssignments(a[0]);
+    case 'assignSubject':    return assignSubject(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    case 'unassignSubject':  return unassignSubject(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     case 'listLecturers':  return listLecturers();
     case 'upsertLecturer': return upsertLecturer(a[0], a[1], a[2], a[3]);
     case 'removeLecturer': return removeLecturer(a[0], a[1]);
@@ -76,8 +79,23 @@ function ensureSetup_() {
   }
   if (!SHEET.getSheetByName('Masters')) {
     var m = SHEET.insertSheet('Masters');
-    m.appendRow(['dept','mode','class','subject']); m.setFrozenRows(1);
-    m.getRange('A:D').setNumberFormat('@');
+    m.appendRow(['dept','mode','class','subject','semester']); m.setFrozenRows(1);
+    m.getRange('A:E').setNumberFormat('@');
+  } else {
+    // upgrade path: older sheets won't have the semester column yet
+    var msh = SHEET.getSheetByName('Masters');
+    var mHead = msh.getRange(1,1,1,msh.getLastColumn()).getValues()[0];
+    if (mHead.indexOf('semester') === -1) {
+      var newCol = mHead.length + 1;
+      msh.getRange(1, newCol).setValue('semester');
+      msh.getRange(1, newCol, Math.max(msh.getLastRow(),1), 1).setNumberFormat('@');
+    }
+  }
+  if (!SHEET.getSheetByName('Assignments')) {
+    var asn = SHEET.insertSheet('Assignments');
+    asn.appendRow(['lecturer','dept','mode','class','subject','semester']);
+    asn.setFrozenRows(1);
+    asn.getRange('A:F').setNumberFormat('@');
   }
   if (!SHEET.getSheetByName('Settings')) {
     var st = SHEET.insertSheet('Settings');
@@ -212,7 +230,7 @@ function login(payload){
 
 /* ---------- LOAD lists for the UI ---------- */
 // Returns lecturers grouped by department and a subjects map keyed "dept|mode|class".
-function bootData(){
+function bootData(token){
   ensureSetup_();
   var lect = sheetData_('Lecturers');
   var lecturersByDept = { 'Civil':[], 'Computer':[], 'Electronics':[] };
@@ -221,14 +239,41 @@ function bootData(){
     if(!lecturersByDept[d]) lecturersByDept[d]=[];
     if(r.name) lecturersByDept[d].push(r.name);
   });
-  var subjects = {};  // "dept|mode|class" -> [subjects]
+  var currentSemester = getSemester();
+
+  // "dept|mode|class|semester" -> [subjects]. This is the full catalog of
+  // subjects the admin has defined in Master Lists, across every semester.
+  // It's used by the admin's Subjects/Assignment screens to know what
+  // exists to pick from -- it is NOT what drives a lecturer's own subject
+  // dropdown (see mySubjects below).
+  var subjects = {};
   sheetData_('Masters').forEach(function(r){
     if(!r.subject) return;
-    var k = r.dept + '|' + r.mode + '|' + r['class'];
+    var sem = (r.semester||'').trim();
+    var k = r.dept + '|' + r.mode + '|' + r['class'] + '|' + sem;
     (subjects[k] = subjects[k] || []).push(r.subject);
   });
-  return { lecturersByDept: lecturersByDept, subjects: subjects,
-            semester: getSemester(), semesterOptions: SEMESTER_OPTIONS };
+
+  // "dept|mode|class" -> [subjects] that THIS lecturer has actually been
+  // assigned by the admin, for the currently active semester only. Which
+  // lecturer "this" is comes solely from the verified session token, never
+  // from anything the client claims -- so a lecturer can only ever see the
+  // subjects an admin explicitly gave them, not the whole catalog above.
+  var mySubjects = {};
+  var claims = null;
+  try { claims = token ? verifyToken_(token) : null; } catch (e) { claims = null; }
+  if (claims && claims.role === 'lecturer') {
+    sheetData_('Assignments').forEach(function(r){
+      if (!r.subject) return;
+      if (r.lecturer !== claims.name) return;
+      if ((r.semester||'').trim() !== currentSemester) return;
+      var k2 = r.dept + '|' + r.mode + '|' + r['class'];
+      (mySubjects[k2] = mySubjects[k2] || []).push(r.subject);
+    });
+  }
+
+  return { lecturersByDept: lecturersByDept, subjects: subjects, mySubjects: mySubjects,
+            semester: currentSemester, semesterOptions: SEMESTER_OPTIONS };
 }
 
 /* ---------- ENTRIES ---------- */
@@ -306,25 +351,69 @@ function deleteEntry(id, token){
 }
 
 /* ---------- MASTERS / SUBJECTS (admin) ---------- */
-// Add a subject under a specific dept + mode + class.
-function addSubject(dept, mode, cls, subject, token){
+// Add a subject under a specific dept + mode + class + semester. Admin
+// picks the semester explicitly, so subjects can be prepped ahead of
+// time for a future session without showing up until it goes active.
+function addSubject(dept, mode, cls, subject, semester, token){
   requireAdmin_(token);
+  semester = String(semester||'').trim();
+  if (SEMESTER_OPTIONS.indexOf(semester) === -1) throw new Error('Choose a valid semester.');
   var sh = SHEET.getSheetByName('Masters');
   var rows = sheetData_('Masters');
   for (var i=0;i<rows.length;i++)
-    if(rows[i].dept===dept && rows[i].mode===mode && rows[i]['class']===cls && rows[i].subject===subject)
-      return bootData();
-  sh.appendRow([dept, mode, cls, subject]);
-  return bootData();
+    if(rows[i].dept===dept && rows[i].mode===mode && rows[i]['class']===cls && rows[i].subject===subject && (rows[i].semester||'').trim()===semester)
+      return bootData(token);
+  sh.appendRow([dept, mode, cls, subject, semester]);
+  return bootData(token);
 }
-function removeSubject(dept, mode, cls, subject, token){
+function removeSubject(dept, mode, cls, subject, semester, token){
   requireAdmin_(token);
+  semester = String(semester||'').trim();
   var sh = SHEET.getSheetByName('Masters');
   var data = sh.getDataRange().getValues();
   for (var i=data.length-1;i>=1;i--){
-    if(data[i][0]===dept && data[i][1]===mode && data[i][2]===cls && data[i][3]===subject){ sh.deleteRow(i+1); }
+    if(data[i][0]===dept && data[i][1]===mode && data[i][2]===cls && data[i][3]===subject && String(data[i][4]||'').trim()===semester){ sh.deleteRow(i+1); }
   }
-  return bootData();
+  // A subject removed from the catalog can no longer be a valid
+  // assignment either -- drop any lecturer assignments that pointed at it.
+  var ash = SHEET.getSheetByName('Assignments');
+  var adata = ash.getDataRange().getValues();
+  for (var j=adata.length-1;j>=1;j--){
+    if(adata[j][1]===dept && adata[j][2]===mode && adata[j][3]===cls && adata[j][4]===subject && String(adata[j][5]||'').trim()===semester){ ash.deleteRow(j+1); }
+  }
+  return bootData(token);
+}
+
+/* ---------- LECTURER <-> SUBJECT ASSIGNMENTS (admin) ----------
+ * A lecturer only ever sees the subjects assigned to them here (see
+ * bootData's mySubjects) -- never the full catalog above. */
+function listAssignments(token){
+  requireAdmin_(token);
+  return sheetData_('Assignments');
+}
+function assignSubject(lecturer, dept, mode, cls, subject, semester, token){
+  requireAdmin_(token);
+  semester = String(semester||'').trim();
+  if (SEMESTER_OPTIONS.indexOf(semester) === -1) throw new Error('Choose a valid semester.');
+  lecturer = String(lecturer||'').trim();
+  if (!lecturer) throw new Error('Choose a lecturer.');
+  var sh = SHEET.getSheetByName('Assignments');
+  var rows = sheetData_('Assignments');
+  for (var i=0;i<rows.length;i++)
+    if(rows[i].lecturer===lecturer && rows[i].dept===dept && rows[i].mode===mode && rows[i]['class']===cls && rows[i].subject===subject && (rows[i].semester||'').trim()===semester)
+      return listAssignments(token);
+  sh.appendRow([lecturer, dept, mode, cls, subject, semester]);
+  return listAssignments(token);
+}
+function unassignSubject(lecturer, dept, mode, cls, subject, semester, token){
+  requireAdmin_(token);
+  semester = String(semester||'').trim();
+  var sh = SHEET.getSheetByName('Assignments');
+  var data = sh.getDataRange().getValues();
+  for (var i=data.length-1;i>=1;i--){
+    if(data[i][0]===lecturer && data[i][1]===dept && data[i][2]===mode && data[i][3]===cls && data[i][4]===subject && String(data[i][5]||'').trim()===semester){ sh.deleteRow(i+1); }
+  }
+  return listAssignments(token);
 }
 
 /* ---------- LECTURERS + per-lecturer password + dept (admin) ---------- */
@@ -348,6 +437,10 @@ function removeLecturer(name, token){
   var sh = SHEET.getSheetByName('Lecturers');
   var data = sh.getDataRange().getValues();
   for (var i=data.length-1;i>=1;i--) if(String(data[i][0])===name) sh.deleteRow(i+1);
+  // A removed lecturer shouldn't leave behind orphaned assignments.
+  var ash = SHEET.getSheetByName('Assignments');
+  var adata = ash.getDataRange().getValues();
+  for (var j=adata.length-1;j>=1;j--) if(String(adata[j][0])===name) ash.deleteRow(j+1);
   return listLecturers();
 }
 
