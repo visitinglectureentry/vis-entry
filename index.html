@@ -5,6 +5,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>Visiting Lecturers — Lecture Register</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#16356b">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lecture Register">
 <style>
   :root{--ink:#1f2933;--paper:#0f1b33;--rule:#c7c2b4;--maroon:#16356b;--maroon-soft:#e6ecf6;--gold:#c2a04a;--green:#1f5132;--shade:#eef1f6;--warn:#8a5a00}
   *{box-sizing:border-box}
@@ -115,6 +123,8 @@
     <div class="err" id="login_err"></div>
     <button id="login_btn">Login</button>
     <p class="hint" id="login_help" style="margin-top:14px"></p>
+    <button id="btn_install_app" type="button" style="display:none;width:100%;margin-top:6px;background:#fff;color:var(--maroon);border:1px solid var(--maroon)">📲 Install App</button>
+    <p class="hint" id="install_hint" style="display:none;text-align:center;margin-top:8px"></p>
   </div>
 </div>
 
@@ -168,7 +178,7 @@
       <div class="grid" style="margin-top:10px">
         <div class="field"><label>Reason for extra lecture <span class="req">*</span></label><input type="text" id="f_extra_reason"></div>
         <div class="field"><label>Permission granted by (Head) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
-        <div class="field full"><label>Attach Permission Letter (Below-1MB)<span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
+        <div class="field full"><label>Attach Permission Letter (Below-1MB) <span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
       </div>
     </div>
     <div class="conditional exch" id="block_exch" style="display:none">
@@ -314,7 +324,7 @@
       Execute as: Me, Who has access: Anyone).
    2. Paste the resulting /exec URL below.
    ===================================================================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbzPOpQgZ3MPZTdYwyhLygpEPnHzEUGEIG69d6hWDvldl7djFYJGSsaIyzJ_vYRYHwY_/exec'; // ends in /exec
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbwuBSVJ_n-8kEPRHxWVa1B5VnA2OybYB95CjWei9L08OTC4clAOxRbq_OnoD7Sl3EVN2A/exec'; // ends in /exec
 
 function gasRunner_(){
   var successFn=null, failureFn=null;
@@ -840,6 +850,44 @@ fillTimeDropdowns();
 setToday();
 initPad('sig_lec','lec');initPad('sig_head','head');
 $('f_type').onchange();
+
+/* ---------- PWA install ---------- */
+(function(){
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+  var installBtn = $('btn_install_app'), installHint = $('install_hint'), deferredPrompt = null;
+  var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+  if (isStandalone) {
+    // already running as an installed app -- nothing to offer
+  } else if (isIOS) {
+    installHint.textContent = 'To install: tap the Share icon, then "Add to Home Screen".';
+    installHint.style.display = 'block';
+  } else {
+    window.addEventListener('beforeinstallprompt', function(e){
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = 'block';
+    });
+    installBtn.onclick = function(){
+      if (!deferredPrompt) return;
+      installBtn.disabled = true;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.finally(function(){
+        deferredPrompt = null;
+        installBtn.style.display = 'none';
+        installBtn.disabled = false;
+      });
+    };
+    window.addEventListener('appinstalled', function(){
+      installBtn.style.display = 'none';
+      installHint.style.display = 'none';
+    });
+  }
+})();
 
 loadBoot();
 </script>
