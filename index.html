@@ -145,7 +145,10 @@
         <select id="f_dept" onchange="refreshClasses();populateLecturersForDept()">
           <option>Civil</option><option>Computer</option><option>Electronics</option>
         </select></div>
-      <div class="field"><label>Lecturer Name <span class="req">*</span></label><select id="f_lecturer"></select></div>
+      <div class="field"><label>Lecturer Name <span class="req">*</span></label>
+        <select id="f_lecturer"></select>
+        <div id="f_lecturer_ro" style="display:none;padding:10px 12px;background:#efece2;border-radius:8px;font-weight:600;color:#3b3b3b"></div>
+      </div>
       <div class="field"><label>Class <span class="req">*</span></label><select id="f_class" onchange="refreshSubjects()"></select></div>
       <div class="field"><label>Subject <span class="req">*</span></label><select id="f_subject"></select><span class="hint" id="subj_hint">Select class first</span></div>
       <div class="field" id="batch_field" style="display:none"><label>Batch <span class="req">*</span></label>
@@ -297,7 +300,7 @@
       Execute as: Me, Who has access: Anyone).
    2. Paste the resulting /exec URL below.
    ===================================================================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbxl18C2_I2znfld0Dw3CuRwU2LpbBt-7cDFFJMGDU4dlaXQY9tRGkuYKJtlT4boVRac/exec'; // ends in /exec
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbzPOpQgZ3MPZTdYwyhLygpEPnHzEUGEIG69d6hWDvldl7djFYJGSsaIyzJ_vYRYHwY_/exec'; // ends in /exec
 
 function gasRunner_(){
   var successFn=null, failureFn=null;
@@ -334,7 +337,7 @@ function toast(m,e){var t=$('toast');t.textContent=m;t.className='toast show'+(e
 function esc(s){return(s==null?'':String(s)).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function fmtDate(d){if(!d)return'';d=String(d);var p=d.split('-');return p.length===3?p[2].slice(0,2)+'-'+p[1]+'-'+p[0]:d;}
 
-var session={role:null,name:null};
+var session={role:null,name:null,dept:null,token:null};
 var boot={lecturersByDept:{Civil:[],Computer:[],Electronics:[]},subjects:{}};
 var selectedDept='Civil';
 var entriesCache=[];
@@ -355,14 +358,30 @@ $('login_btn').onclick=function(){
   var payload=loginRole==='adm'?{role:'admin',pass:$('login_pass').value}:{role:'lecturer',name:$('login_name').value,pass:$('login_pw').value};
   google.script.run.withSuccessHandler(function(res){
     btn.disabled=false;btn.textContent='Login';
-    if(res&&res.ok)startSession(res.role,res.name,loginRole==='adm'?null:selectedDept);
+    if(res&&res.ok)startSession(res.role,res.name,loginRole==='adm'?null:(res.dept||selectedDept),res.token);
     else $('login_err').textContent='Incorrect credentials.';
   }).withFailureHandler(function(){btn.disabled=false;btn.textContent='Login';$('login_err').textContent='Connection error. Try again.';}).login(payload);
 };
 [$('login_pw'),$('login_pass')].forEach(function(el){el.addEventListener('keydown',function(e){if(e.key==='Enter')$('login_btn').click();});});
 
-function startSession(role,name,dept){
-  session={role:role,name:name,dept:dept||''};$('login').style.display='none';
+// For a lecturer, the "Lecturer Name" field is a plain read-only label,
+// not a form control at all -- there is nothing in the DOM for DevTools
+// to re-enable and no client-side value the save handler even reads for
+// that role (the server derives the name from the signed session token
+// regardless). Admin gets the real, editable dropdown.
+function syncLecturerField_(){
+  var sel=$('f_lecturer'), ro=$('f_lecturer_ro');
+  if(session.role==='lecturer'){
+    sel.style.display='none'; sel.disabled=true;
+    ro.style.display='block'; ro.textContent=session.name||'';
+  } else {
+    sel.style.display=''; sel.disabled=false;
+    ro.style.display='none'; ro.textContent='';
+  }
+}
+
+function startSession(role,name,dept,token){
+  session={role:role,name:name,dept:dept||'',token:token||null};$('login').style.display='none';
   $('login_pw').value='';$('login_pass').value='';
   var ao=document.querySelectorAll('.adminonly');for(var i=0;i<ao.length;i++)ao[i].style.display=role==='admin'?'block':'none';
   var showFilt=role==='admin'?'flex':'none';
@@ -370,10 +389,10 @@ function startSession(role,name,dept){
   if($('flf_lecturer'))$('flf_lecturer').style.display=showFilt;
   $('who_label').innerHTML=role==='admin'?'Logged in as <b>Admin</b>':'Lecturer: <b>'+esc(name)+'</b> ('+esc(dept)+')';
   populateDropdowns();
-  if(role==='lecturer'){$('f_lecturer').value=name;$('f_lecturer').disabled=true;}else{$('f_lecturer').disabled=false;}
+  syncLecturerField_();
   document.querySelector('nav.tabs button[data-tab="entry"]').click();
 }
-$('btn_logout').onclick=function(){session={role:null,name:null};$('login').style.display='flex';};
+$('btn_logout').onclick=function(){session={role:null,name:null,dept:null,token:null};$('login').style.display='flex';};
 
 /* ---------- TABS ---------- */
 var tabBtns=document.querySelectorAll('nav.tabs button');
@@ -427,12 +446,13 @@ function populateDropdowns(){
   refreshClasses();
   var allLects=[];Object.keys(boot.lecturersByDept||{}).forEach(function(d){allLects=allLects.concat(boot.lecturersByDept[d]);});
   $('fl_lecturer').innerHTML='<option value="">All</option>'+allLects.map(function(v){return'<option>'+esc(v)+'</option>';}).join('');
-  if(session.role==='lecturer'){$('f_lecturer').value=session.name;$('f_lecturer').disabled=true;}
+  syncLecturerField_();
 }
 
 function populateLecturersForDept(){
   var lects=(boot.lecturersByDept&&boot.lecturersByDept[activeDept()])||[];
   fillSel($('f_lecturer'),lects,'— select lecturer —');
+  syncLecturerField_();
 }
 /* ---------- MODE / BATCH / TYPE ---------- */
 var segMode=$('seg_mode').querySelectorAll('button');
@@ -465,11 +485,13 @@ window.addEventListener('resize',resizeSigPads);
 
 /* ---------- SAVE ENTRY ---------- */
 $('btn_save').onclick=function(){
-  var e={dept:activeDept(),mode:mode,batch:mode==='Practical'?batch:'',lecturer:$('f_lecturer').value,subject:$('f_subject').value,
+  var e={dept:activeDept(),mode:mode,batch:mode==='Practical'?batch:'',
+    lecturer:session.role==='lecturer'?session.name:$('f_lecturer').value,subject:$('f_subject').value,
     cls:$('f_class').value,date:$('f_date').value,from:timeVal('from'),to:timeVal('to'),type:$('f_type').value,
     extra_reason:$('f_extra_reason').value.trim(),extra_head:$('f_extra_head').value.trim(),letterB64:extraFileData||'',
     exch_with:$('f_exch_with').value.trim(),exch_date:$('f_exch_date').value,exch_reason:$('f_exch_reason').value.trim(),
-    remarks:$('f_students').value.trim(),sign_lec:pads.lec.data(),sign_head:pads.head.data(),by:session.name||'Admin'};
+    remarks:$('f_students').value.trim(),sign_lec:pads.lec.data(),sign_head:pads.head.data(),by:session.name||'Admin',
+    token:session.token};
   var miss=[];
   if(!e.lecturer)miss.push('Lecturer');if(!e.subject)miss.push('Subject');if(!e.cls)miss.push('Class');
   if(mode==='Practical'&&!e.batch)miss.push('Batch');
@@ -492,7 +514,7 @@ $('btn_save').onclick=function(){
   google.script.run.withSuccessHandler(function(res){
     btn.disabled=false;btn.textContent='Save Entry';
     toast('Entry saved (Sr. No. '+res.id+')');clearForm();
-  }).withFailureHandler(function(){btn.disabled=false;btn.textContent='Save Entry';toast('Save failed. Check connection.',true);}).addEntry(e);
+  }).withFailureHandler(function(err){btn.disabled=false;btn.textContent='Save Entry';toast(String((err&&err.message)||err||'Save failed. Check connection.'),true);}).addEntry(e);
 };
 function clearForm(){
   ['f_extra_reason','f_extra_head','f_exch_with','f_exch_reason','f_students','f_exch_date'].forEach(function(i){$(i).value='';});
@@ -540,7 +562,7 @@ function renderRecords(){
   });
   $('records_table').innerHTML=h+'</tbody></table>';
 }
-window.delEntry=function(id){if(!confirm('Delete entry Sr. No. '+id+'?'))return;google.script.run.withSuccessHandler(function(){toast('Deleted');loadRecords();}).deleteEntry(id);};
+window.delEntry=function(id){if(!confirm('Delete entry Sr. No. '+id+'?'))return;google.script.run.withSuccessHandler(function(){toast('Deleted');loadRecords();}).withFailureHandler(function(err){toast(String((err&&err.message)||err||'Delete failed.'),true);}).deleteEntry(id,session.token);};
 window.viewFile=function(id){
   var body=$('letterBody');var ov=$('letterOverlay');
   body.innerHTML='<p style="color:#6a6456;font-style:italic;padding:30px">Loading attachment…</p>';
@@ -687,21 +709,22 @@ function renderMasters(){
 $('s_dept').onchange=refreshSubjClassDropdown;
 $('s_mode').onchange=renderSubjectList;
 $('s_class').onchange=renderSubjectList;
+function onAdminErr_(err){toast(String((err&&err.message)||err||'Action failed.'),true);}
 $('btn_add_subject').onclick=function(){
   var dept=$('s_dept').value, m=$('s_mode').value, cls=$('s_class').value, v=$('s_subject').value.trim();
   if(!cls){toast('Select a class first',true);return;}
   if(!v){toast('Enter a subject code',true);return;}
-  google.script.run.withSuccessHandler(function(d){boot=d;$('s_subject').value='';renderSubjectList();refreshSubjects();toast('Subject added');}).addSubject(dept,m,cls,v);
+  google.script.run.withSuccessHandler(function(d){boot=d;$('s_subject').value='';renderSubjectList();refreshSubjects();toast('Subject added');}).withFailureHandler(onAdminErr_).addSubject(dept,m,cls,v,session.token);
 };
-window.delSubject=function(dept,m,cls,v){google.script.run.withSuccessHandler(function(d){boot=d;renderSubjectList();refreshSubjects();}).removeSubject(dept,m,cls,v);};
+window.delSubject=function(dept,m,cls,v){google.script.run.withSuccessHandler(function(d){boot=d;renderSubjectList();refreshSubjects();}).withFailureHandler(onAdminErr_).removeSubject(dept,m,cls,v,session.token);};
 $('btn_add_lecturer').onclick=function(){
   var dept=$('m_lec_dept').value, n=$('m_lec_name').value.trim(), p=$('m_lec_pw').value.trim();
   if(!n||!p){toast('Enter name and password',true);return;}
-  google.script.run.withSuccessHandler(function(){$('m_lec_name').value='';$('m_lec_pw').value='';loadBoot(function(){renderMasters();});toast('Lecturer saved');}).upsertLecturer(n,p,dept);
+  google.script.run.withSuccessHandler(function(){$('m_lec_name').value='';$('m_lec_pw').value='';loadBoot(function(){renderMasters();});toast('Lecturer saved');}).withFailureHandler(onAdminErr_).upsertLecturer(n,p,dept,session.token);
 };
-window.delLecturer=function(name){if(!confirm('Remove lecturer '+name+'?'))return;google.script.run.withSuccessHandler(function(){loadBoot(function(){renderMasters();});toast('Removed');}).removeLecturer(name);};
-$('btn_save_admin').onclick=function(){var p=$('set_pass').value.trim();if(!p){toast('Enter new password',true);return;}google.script.run.withSuccessHandler(function(){$('set_pass').value='';toast('Admin password updated');}).setAdminPass(p);};
-$('btn_save_semester').onclick=function(){var v=$('m_semester').value;if(!v){toast('Choose a semester',true);return;}google.script.run.withSuccessHandler(function(){loadBoot();toast('Semester updated');}).setSemester(v);};
+window.delLecturer=function(name){if(!confirm('Remove lecturer '+name+'?'))return;google.script.run.withSuccessHandler(function(){loadBoot(function(){renderMasters();});toast('Removed');}).withFailureHandler(onAdminErr_).removeLecturer(name,session.token);};
+$('btn_save_admin').onclick=function(){var p=$('set_pass').value.trim();if(!p){toast('Enter new password',true);return;}google.script.run.withSuccessHandler(function(){$('set_pass').value='';toast('Admin password updated');}).withFailureHandler(onAdminErr_).setAdminPass(p,session.token);};
+$('btn_save_semester').onclick=function(){var v=$('m_semester').value;if(!v){toast('Choose a semester',true);return;}google.script.run.withSuccessHandler(function(){loadBoot();toast('Semester updated');}).withFailureHandler(onAdminErr_).setSemester(v,session.token);};
 
 /* ---------- INIT ---------- */
 function setToday(){var d=new Date();var iso=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);var show=('0'+d.getDate()).slice(-2)+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+d.getFullYear();$('f_date').value=iso;$('f_date_show').value=show;}
