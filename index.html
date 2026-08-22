@@ -3,6 +3,8 @@
 <head>
 <base target="_top">
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Visiting Lecturers — Lecture Register</title>
 <style>
   :root{--ink:#1f2933;--paper:#0f1b33;--rule:#c7c2b4;--maroon:#16356b;--maroon-soft:#e6ecf6;--gold:#c2a04a;--green:#1f5132;--shade:#eef1f6;--warn:#8a5a00}
   *{box-sizing:border-box}
@@ -155,18 +157,18 @@
         <div class="seg" id="seg_batch"><button data-v="A">A</button><button data-v="B">B</button><button data-v="C">C</button></div></div>
       <div class="field"><label>Date of Conduction <span class="req">*</span></label><input type="text" id="f_date_show" disabled style="background:#efece2;color:#3b3b3b"><input type="hidden" id="f_date"><span class="hint">Automatically set to today's date.</span></div>
       <div class="field"><label>Lecture Type <span class="req">*</span></label>
-        <select id="f_type"><option value="Regular">Regular lecture</option><option value="Extra">Extra lecture (with permission of Head & Principal)</option><option value="Exchanged">Exchanged lecture</option></select></div>
+        <select id="f_type"><option value="Regular">Regular lecture</option><option value="Extra">Extra lecture (with permission of Head)</option><option value="Exchanged">Exchanged lecture</option></select></div>
       <div class="field"><label>Time From <span class="req">*</span></label>
         <div class="row-inline"><select id="f_from_h" style="width:auto"></select><select id="f_from_m" style="width:auto"></select><select id="f_from_ap" style="width:auto"><option>AM</option><option>PM</option></select></div></div>
       <div class="field"><label>Time To <span class="req">*</span></label>
         <div class="row-inline"><select id="f_to_h" style="width:auto"></select><select id="f_to_m" style="width:auto"></select><select id="f_to_ap" style="width:auto"><option>AM</option><option>PM</option></select></div></div>
     </div>
     <div class="conditional" id="block_extra" style="display:none">
-      <strong style="color:var(--maroon)">Extra Lecture — Permission of Head & Principal</strong>
+      <strong style="color:var(--maroon)">Extra Lecture — Permission of Head</strong>
       <div class="grid" style="margin-top:10px">
         <div class="field"><label>Reason for extra lecture <span class="req">*</span></label><input type="text" id="f_extra_reason"></div>
-        <div class="field"><label>Permission granted by (Principal) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
-        <div class="field full"><label>Attach Permission Letter (Below-1MB) <span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
+        <div class="field"><label>Permission granted by (Head) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
+        <div class="field full"><label>Attach Permission Letter (Below-1MB)<span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
       </div>
     </div>
     <div class="conditional exch" id="block_exch" style="display:none">
@@ -312,7 +314,7 @@
       Execute as: Me, Who has access: Anyone).
    2. Paste the resulting /exec URL below.
    ===================================================================== */
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbzPOpQgZ3MPZTdYwyhLygpEPnHzEUGEIG69d6hWDvldl7djFYJGSsaIyzJ_vYRYHwY_/exec'; // ends in /exec
+var GAS_URL = 'https://script.google.com/macros/s/AKfycbwuBSVJ_n-8kEPRHxWVa1B5VnA2OybYB95CjWei9L08OTC4clAOxRbq_OnoD7Sl3EVN2A/exec'; // ends in /exec
 
 function gasRunner_(){
   var successFn=null, failureFn=null;
