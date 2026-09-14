@@ -178,7 +178,7 @@
       <div class="grid" style="margin-top:10px">
         <div class="field"><label>Reason for extra lecture <span class="req">*</span></label><input type="text" id="f_extra_reason"></div>
         <div class="field"><label>Permission granted by Principal (Y/N) <span class="req">*</span></label><input type="text" id="f_extra_head"></div>
-        <div class="field full"><label>Attach Permission Letter <span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">Stored in the Sheet with the record.</span></div>
+        <div class="field full"><label>Attach Permission Letter <span class="req">*</span></label><input type="file" id="f_extra_file" accept="image/*,.pdf"><span class="file-preview" id="f_extra_filename"></span><span class="hint">File size below 500KB</span></div>
       </div>
     </div>
     <div class="conditional exch" id="block_exch" style="display:none">
@@ -446,9 +446,9 @@ for(var t=0;t<tabBtns.length;t++){tabBtns[t].onclick=function(){
 /* ---------- DROPDOWNS ---------- */
 /* ---------- Fixed class codes per department ---------- */
 var DEPT_CLASSES = {
-  'Civil':       ['CR-1-K','CR-3-K','CR-5-K'],
-  'Computer':    ['CO-1-K','CO-3-K','CO-5-K'],
-  'Electronics': ['EX-1-K','EX-3-K','EX-5-K']
+  'Civil':       ['CR-2-K','CR-4-K','CR-6-K'],
+  'Computer':    ['CO-2-K','CO-4-K','CO-6-K'],
+  'Electronics': ['EX-2-K','EX-4-K','EX-6-K']
 };
 // Active department for the entry form: lecturer's login dept, or admin's picked dept.
 function activeDept(){
